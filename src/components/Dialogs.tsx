@@ -12,6 +12,7 @@ import { COLLAB_URL } from '../collab/config';
 import { CURRENCIES, currencyOf } from '../lib/currencies';
 import { fromTemplate, type Template } from '../lib/templates';
 import { modKeyLabel } from '../lib/shortcuts';
+import { parseDateRanges } from '../lib/dateRanges';
 
 const U = OP.util;
 const STATUSES = ['Draft', 'In review', 'Approved', 'Baselined', 'Final'];
@@ -56,13 +57,6 @@ function F({ label, name, value, type = 'text', ...rest }: { label: string; name
   return <label className="field"><span>{label}</span><input className="inp" name={name} type={type} defaultValue={value ?? ''} {...years} {...rest} /></label>;
 }
 
-function parseDates(text: FormDataEntryValue | null, bad: string[]) {
-  return String(text || '').split(/[\s,]+/).filter(Boolean).filter(d => {
-    if (U.parseDate(d) == null) { bad.push(d); return false; }
-    return true;
-  });
-}
-
 function SettingsDialog() {
   const st = useStore(), p = st.p;
   // Fields keep their ids while being renamed, so task values stay with the right field.
@@ -73,7 +67,7 @@ function SettingsDialog() {
   return (
     <Modal title="Project information" onSubmit={fd => {
       const bad: string[] = [];
-      const hol = parseDates(fd.get('holidays'), bad);
+      const hol = parseDateRanges(fd.get('holidays'), bad);
       if (bad.length) st.toast('Ignored invalid holiday dates: ' + bad.join(', '), true);
       const days = fd.getAll('pwd').map(Number);
       if (!days.length) { st.toast('Choose at least one working day.', true); return false; }
@@ -124,7 +118,7 @@ function SettingsDialog() {
         <div className="field"><span>Working days</span>
         <div className="chk-row">{[1, 2, 3, 4, 5, 6, 0].map(d => <label key={d} className="chk"><input type="checkbox" name="pwd" value={d} defaultChecked={(p.workDays || [1, 2, 3, 4, 5]).includes(d)} />{U.DAYS[d]}</label>)}</div></div>
       </div>
-      <label className="field"><span>Holidays (one date per line, YYYY-MM-DD) — extra non-working days</span>
+      <label className="field"><span>Holidays (one date per line, YYYY-MM-DD, or a range like 2026-12-24..2027-01-02) — extra non-working days</span>
         <textarea className="inp" name="holidays" rows={3} defaultValue={(p.holidays || []).join('\n')} /></label>
       <div className="field"><span>Custom task fields</span>
         <div className="mini-list">
@@ -182,7 +176,7 @@ function ResourceDialog({ uid }: { uid: number }) {
       // A work resource with no working days is never available, so it would be overallocated everywhere.
       if (r.kind === 'Work' && !fd.getAll('wd').length) { st.toast('Choose at least one working day.', true); return false; }
       const badVac: string[] = [], badRate: string[] = [];
-      const vac = parseDates(fd.get('vacations'), badVac);
+      const vac = parseDateRanges(fd.get('vacations'), badVac);
       const rateList: { from: string; rate: number }[] = [];
       String(fd.get('rates') || '').split('\n').forEach(line => {
         const m = /^\s*(\d{4}-\d{2}-\d{2})[\s,;]+(\d+(?:\.\d+)?)\s*$/.exec(line);
@@ -208,7 +202,7 @@ function ResourceDialog({ uid }: { uid: number }) {
         <div className="field" role="group" aria-label="Working days"><span>Working days</span><div className="chk-row">
           {[1, 2, 3, 4, 5, 6, 0].map(d => <label key={d} className="chk"><input type="checkbox" name="wd" value={d} defaultChecked={r.workDays.includes(d)} />{U.DAYS[d]}</label>)}
         </div></div>
-        <label className="field"><span>Vacations / days off (one date per line, YYYY-MM-DD)</span><textarea className="inp" name="vacations" rows={3} defaultValue={r.vacations.join('\n')} /></label>
+        <label className="field"><span>Vacations / days off (one date per line, or a range like 2026-12-24..2027-01-02)</span><textarea className="inp" name="vacations" rows={3} defaultValue={r.vacations.join('\n')} /></label>
         <label className="field"><span>Rate changes (one per line: effective date and new hourly rate)</span><textarea className="inp" name="rates" rows={3} placeholder={'YYYY-MM-DD rate, one per line, e.g.\n2026-04-01 45'} defaultValue={rates} /></label>
         <p className="muted small">Working days and vacations set when this person is available: they drive overallocation warnings and resource leveling.</p>
       </>}
